@@ -1,0 +1,24 @@
+Source: codex
+Section: devel
+Priority: optional
+Maintainer: Dario Griffo <dariogriffo@gmail.com>
+Build-Depends: debhelper-compat (= 13), wget, ca-certificates
+Standards-Version: 4.6.2
+Homepage: https://github.com/openai/codex
+Rules-Requires-Root: no
+
+Package: codex
+Architecture: amd64 arm64
+Depends: ${misc:Depends}, libc6 (>= 2.28), bubblewrap
+Recommends: git
+Description: OpenAI Codex CLI, a coding agent that runs in your terminal
+ Codex is OpenAI's coding agent for the command line. It reads your
+ repository, edits files and runs commands to carry out the tasks you describe,
+ inside a sandbox whose file and network access you control. Sign in with a
+ ChatGPT account or use an OpenAI API key.
+ .
+ The command is codex. This package installs upstream's release package
+ under /usr/lib/codex: the static codex binary with its bundled helpers
+ (code-mode host, exec server, ripgrep and the voice runtime). Commands run
+ inside a bubblewrap sandbox. Updates come through apt: codex has no
+ self-update command for this install.

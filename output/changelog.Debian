@@ -1,0 +1,7 @@
+codex (FULL_VERSION) stable; urgency=low
+
+  * Package upstream's Codex CLI release (tag rust-v<version>) for Debian
+    and Ubuntu, from the codex-package Linux musl archive.
+
+  The complete upstream changelog lives at
+  https://github.com/openai/codex/releases

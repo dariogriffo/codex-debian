@@ -1,0 +1,106 @@
+name: Build codex for Debian
+
+on:
+  workflow_dispatch:
+    inputs:
+      codex_version:
+        description: The version of the Codex CLI to build (without the rust-v tag prefix).
+        type: string
+        required: true
+      build_version:
+        description: The build version.
+        type: string
+        required: true
+      architecture:
+        description: Architecture to build (amd64, arm64, or 'all' for all architectures)
+        type: choice
+        default: 'all'
+        options:
+          - 'all'
+          - 'amd64'
+          - 'arm64'
+
+permissions:
+  contents: write
+
+# One build at a time in this repo: a manual dispatch and an automatic one
+# (check-upstream.yml, or upstream_watch.py on the mirror) queue instead of
+# racing each other for the same release tag.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  build-codex:
+    name: Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout codex-debian
+        uses: actions/checkout@v4
+
+      - name: Validate upstream license permits paid distribution
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          # Upstream tags the CLI as rust-v<version>
+          LICENSE_REF: rust-v${{ inputs.codex_version }}
+        run: ./validate_license.sh ${{ inputs.codex_version }}
+
+      - name: Build codex
+        run: ./build_debian.sh ${{ inputs.codex_version }} ${{ inputs.build_version }} ${{ inputs.architecture }}
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: artifact
+          path: codex_*.deb
+
+  build-src:
+    name: Build Source Packages
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout codex-debian
+        uses: actions/checkout@v4
+
+      - name: Install dpkg-dev
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends dpkg-dev devscripts wget ca-certificates
+
+      - name: Build source packages
+        run: ./build_src.sh ${{ inputs.codex_version }} ${{ inputs.build_version }}
+
+      - name: Upload Source Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: source-artifact
+          path: |
+            codex_*.dsc
+            codex_*.orig.tar.gz
+            codex_*.debian.tar.xz
+
+  release-codex:
+    name: Release codex for Debian
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    needs: [build-codex, build-src]
+    steps:
+      - name: Download All Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: artifact
+
+      - name: Download Source Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: source-artifact
+
+      - name: Publish Release
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: false
+          files: |
+            codex_*.deb
+            codex_*.dsc
+            codex_*.orig.tar.gz
+            codex_*.debian.tar.xz
+          name: ${{ inputs.codex_version }}+${{ inputs.build_version }}
+          tag_name: ${{ inputs.codex_version }}+${{ inputs.build_version }}
+          fail_on_unmatched_files: true

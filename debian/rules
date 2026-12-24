@@ -1,0 +1,53 @@
+#!/usr/bin/make -f
+DEB_HOST_ARCH ?= $(shell dpkg-architecture -qDEB_HOST_ARCH)
+CODEX_VERSION := $(shell dpkg-parsechangelog -S Version | sed 's/[-~].*//')
+
+%:
+	dh $@
+
+override_dh_auto_configure:
+
+# Upstream's release package (the layout its own installer uses), tag rust-v<ver>
+override_dh_auto_build:
+	@arch="$(DEB_HOST_ARCH)"; \
+	case "$$arch" in \
+		amd64)   CODEX_PACKAGE="codex-package-x86_64-unknown-linux-musl" ;; \
+		arm64)   CODEX_PACKAGE="codex-package-aarch64-unknown-linux-musl" ;; \
+		*) echo "Unsupported architecture: $$arch"; exit 1 ;; \
+	esac; \
+	echo "Downloading $$CODEX_PACKAGE for $(CODEX_VERSION)..."; \
+	wget -q "https://github.com/openai/codex/releases/download/rust-v$(CODEX_VERSION)/$$CODEX_PACKAGE.tar.gz"; \
+	mkdir -p "$$CODEX_PACKAGE"; \
+	tar -xzf "$$CODEX_PACKAGE.tar.gz" -C "$$CODEX_PACKAGE"; \
+	rm -f "$$CODEX_PACKAGE.tar.gz"; \
+	[ -f "$$CODEX_PACKAGE/bin/codex" ] && [ -f "$$CODEX_PACKAGE/codex-package.json" ] || { echo "Unexpected tarball layout: $$CODEX_PACKAGE/bin/codex not found"; exit 1; }; \
+	grep -q "\"version\": *\"$(CODEX_VERSION)\"" "$$CODEX_PACKAGE/codex-package.json" || { echo "codex-package.json does not record $(CODEX_VERSION)"; exit 1; }; \
+	echo "$$CODEX_PACKAGE" > .codex_package_name
+
+# Codex finds bin/, codex-path/ and codex-resources/ by resolving
+# /usr/bin/codex to /usr/lib/codex/bin/codex.
+override_dh_auto_install:
+	@CODEX_PACKAGE=$$(cat .codex_package_name); \
+	mkdir -p debian/codex/usr/lib/codex debian/codex/usr/bin; \
+	cp -a "$$CODEX_PACKAGE"/. debian/codex/usr/lib/codex/; \
+	chmod -R u=rwX,go=rX debian/codex/usr/lib/codex; \
+	ln -s ../lib/codex/bin/codex debian/codex/usr/bin/codex
+
+override_dh_auto_test:
+
+override_dh_auto_clean:
+	@if [ -f .codex_package_name ]; then \
+		CODEX_PACKAGE=$$(cat .codex_package_name); \
+		rm -rf "$$CODEX_PACKAGE" .codex_package_name || true; \
+	fi
+
+# Prebuilt upstream binaries: the static musl executables and the bundled
+# voice runtime (glibc >= 2.28, libraries found through its own RUNPATH) are
+# shipped as upstream built them. Depends is declared in debian/control.
+override_dh_strip:
+
+override_dh_dwz:
+
+override_dh_shlibdeps:
+
+override_dh_makeshlibs:
